@@ -1,6 +1,8 @@
 # Aula 10 · Comunicação UART com Zephyr
 
-**Dupla** — preencher com os dois nomes antes da entrega.
+**Dupla** — Davi Lourenço Leone Evangelista (NUSP 17885430) e Kenny Tan Mei (NUSP 16987630).
+
+A atividade de sincronismo, detecção de colisão e integridade está em [Aula 12](aula12/README.md).
 
 O projeto usa a FRDM-KL25Z com Zephyr RTOS 4.2.0 e PlatformIO no VS Code. A primeira etapa implementa um Echo Bot. A segunda envia pacotes a cada cinco segundos e alterna a janela de recepção usando a UART Async API.
 

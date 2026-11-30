@@ -1,0 +1,18 @@
+Testes de protocolo da Aula 12 com GCC.
+
+gcc -std=c11 -Wall -Wextra -Werror -pedantic -I src tests/protocol_test.c src/protocol.c -o protocol_test.exe
+
+.\protocol_test.exe sync
+CT1 PASS - papeis opostos, troca a cada 5 s e reinicio do ciclo
+
+.\protocol_test.exe collision
+CT2 PASS - escuta inicial, adiamento e retomada apos silencio
+
+.\protocol_test.exe integrity
+CT3 PASS - CRC, tamanho, timeout, limite e recuperacao do quadro
+
+.\protocol_test.exe
+CT1 PASS - papeis opostos, troca a cada 5 s e reinicio do ciclo
+CT2 PASS - escuta inicial, adiamento e retomada apos silencio
+CT3 PASS - CRC, tamanho, timeout, limite e recuperacao do quadro
+REGRESSAO PASS - os tres requisitos seguem funcionando juntos
