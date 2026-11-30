@@ -1,0 +1,15 @@
+2026-11-30T14:30:45.949029-03:00  echo_bot  COM14  115200 8N1
+   0.000 s  Pressione RESET na placa agora. Aguardando a mensagem de início.
+   6.719 s  PLACA -> PC  b'Echo Bot pronto. Envie uma linha.\r\n'
+   6.719 s  PC -> PLACA  b'Hello World!\r'
+   6.719 s  PLACA -> PC  b'Echo: Hello World!\r\n'
+   6.719 s  CT1 PASS - eco básico
+   6.719 s  PC -> PLACA  b'\r\n'
+   6.734 s  PLACA -> PC  b'Echo: \r\n'
+   7.047 s  CT2 PASS - linha vazia com um único eco
+   7.047 s  PC -> PLACA  b'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ\n'
+   7.063 s  PLACA -> PC  b'Echo: ABCDEFGHIJKLMNOPQRSTUVWXYZ01234 [truncada]\r\n'
+   7.063 s  PC -> PLACA  b'ok\r\n'
+   7.063 s  PLACA -> PC  b'Echo: ok\r\n'
+   7.391 s  CT3 PASS - truncamento em 31 bytes e recuperação
+   7.391 s  RESULTADO PASS

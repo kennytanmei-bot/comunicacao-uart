@@ -1,0 +1,2 @@
+2026-11-30T14:12:15.507224-03:00  async_api  COM5  115200 8N1
+RESULTADO FAIL - could not open port 'COM5': FileNotFoundError(2, 'O sistema não pode encontrar o arquivo especificado.', None, 2)
