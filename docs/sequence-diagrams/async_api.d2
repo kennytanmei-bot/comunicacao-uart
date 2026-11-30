@@ -1,0 +1,38 @@
+shape: sequence_diagram
+pc: Terminal serial
+app: Aplicação Zephyr
+adaptador: Adaptador Async API
+uart: UART0 da FRDM-KL25Z
+
+app -> adaptador: uart_callback_set
+app -> pc: Anuncia a inicialização e RX FECHADO
+app -> app: Aguarda o primeiro prazo de 5000 ms
+transmissao: Primeira rajada {
+  app -> adaptador: uart_tx para cada pacote
+  adaptador -> uart: Alimenta o transmissor por interrupção
+  uart -> pc: Bytes do pacote
+  adaptador -> adaptador: Confirma o fim físico da transmissão
+  adaptador -> app: UART_TX_DONE libera o envio seguinte
+}
+
+recepcao: Janela RX após a rajada ímpar {
+  app -> pc: Anuncia RX ABERTO pela UART0
+  app -> adaptador: uart_rx_enable com buffer inicial
+  adaptador -> app: UART_RX_BUF_REQUEST
+  app -> adaptador: uart_rx_buf_rsp com segundo buffer
+  pc -> uart: Envia dados
+  uart -> adaptador: Interrupção RX
+  adaptador -> app: UART_RX_RDY após pausa ou buffer cheio
+  app -> app: Acumula os bytes recebidos
+}
+
+fechamento: Próximo prazo de 5000 ms {
+  app -> adaptador: uart_rx_disable
+  adaptador -> app: Entrega bytes pendentes, se houver
+  adaptador -> app: UART_RX_BUF_RELEASED e UART_RX_DISABLED
+  app -> pc: Envia nova rajada e captura em HEX e ASCII
+  app -> pc: Anuncia RX FECHADO
+  pc -> uart: Pode enviar bytes com RX fechado
+  uart -> adaptador: Interrupção RX
+  adaptador -> adaptador: Drena bytes sem entregar dados à aplicação
+}
