@@ -1,0 +1,2 @@
+2026-11-30T13:53:23.655880-03:00  async_api  COM14  115200 8N1
+RESULTADO FAIL - could not open port 'COM14': PermissionError(13, 'Acesso negado.', None, 5)

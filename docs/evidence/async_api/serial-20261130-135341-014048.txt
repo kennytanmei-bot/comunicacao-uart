@@ -1,0 +1,2 @@
+2026-11-30T13:53:41.014048-03:00  async_api  COM14  115200 8N1
+   0.000 s  Pressione RESET na placa agora. Aguardando a mensagem de início.
