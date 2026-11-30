@@ -3,8 +3,8 @@
 
 #include <zephyr/device.h>
 
-DEVICE_DECLARE(aula10_uart_async);
+const struct device *aula10_uart_async_get(void);
 
-#define AULA10_UART_ASYNC DEVICE_GET(aula10_uart_async)
+#define AULA10_UART_ASYNC aula10_uart_async_get()
 
 #endif

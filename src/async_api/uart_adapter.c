@@ -8,6 +8,8 @@
 
 BUILD_ASSERT(IS_ENABLED(CONFIG_UART_INTERRUPT_DRIVEN));
 
+DEVICE_DECLARE(aula10_uart_async);
+
 static const struct device *const uart0 = DEVICE_DT_GET(DT_NODELABEL(uart0));
 
 struct rx_buffer {
@@ -31,7 +33,7 @@ static struct {
 
 static void emit(struct uart_event event)
 {
-	state.callback(AULA10_UART_ASYNC, &event, state.user_data);
+	state.callback(DEVICE_GET(aula10_uart_async), &event, state.user_data);
 }
 
 static void report_rx(void)
@@ -319,3 +321,8 @@ static DEVICE_API(uart, adapter_api) = {
 
 DEVICE_DEFINE(aula10_uart_async, "AULA10_UART_ASYNC", adapter_init, NULL, NULL, NULL,
 	      POST_KERNEL, CONFIG_KERNEL_INIT_PRIORITY_DEFAULT, &adapter_api);
+
+const struct device *aula10_uart_async_get(void)
+{
+	return DEVICE_GET(aula10_uart_async);
+}

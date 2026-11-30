@@ -21,3 +21,12 @@ Building .pio\build\async_api\firmware.bin
 echo_bot       SUCCESS   00:01:59.144
 async_api      SUCCESS   00:01:59.716
 ========================= 2 succeeded in 00:03:58.860 =========================
+
+Recompilação do Async API após a correção da referência ao adaptador.
+Processing async_api (platform: freescalekinetis@11.0.0; board: frdm_kl25z; framework: zephyr)
+ - framework-zephyr @ 3.40200.0 (4.2.0)
+ - toolchain-gccarmnoneeabi @ 1.120301.0 (12.3.1)
+RAM:   [===       ]  28.8% (used 4724 bytes from 16384 bytes)
+Flash: [=         ]  11.7% (used 15364 bytes from 131072 bytes)
+Building .pio\build\async_api\firmware.bin
+async_api      SUCCESS   00:00:11.830

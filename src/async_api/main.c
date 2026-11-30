@@ -12,7 +12,7 @@
 #define RX_BUFFER_SIZE 32
 #define DUMP_WIDTH 16
 
-static const struct device *const uart = AULA10_UART_ASYNC;
+static const struct device *uart;
 static uint8_t rx_buffers[2][RX_BUFFER_SIZE];
 static uint8_t next_rx_buffer;
 static bool tx_aborted;
@@ -181,6 +181,7 @@ static int run(void)
 
 int main(void)
 {
+	uart = AULA10_UART_ASYNC;
 	if (!device_is_ready(uart) || uart_callback_set(uart, uart_event, NULL) != 0) {
 		return -1;
 	}

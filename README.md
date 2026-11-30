@@ -53,9 +53,9 @@ A UART0 recebe os bytes por interrupção. A rotina de recepção monta a linha 
 
 CT1, CT2 e CT3 passaram no teste do parser com GCC no computador. O teste cobre também uma linha exatamente no limite de 31 bytes e a primeira linha após um truncamento. Consulte o [log do teste do parser](docs/evidence/echo_bot/teste-host.txt) e o [código do teste](tests/echo_line_test.c).
 
-O PlatformIO compilou os dois firmwares com o Zephyr 4.2.0. A compilação reportou 10.060 bytes de flash e 4.914 bytes de RAM para o Echo Bot, e 11.248 bytes de flash e 4.514 bytes de RAM para a etapa assíncrona. [Log de compilação](docs/evidence/build/platformio.txt)
+O PlatformIO compilou os dois firmwares com o Zephyr 4.2.0. A compilação reportou 10.060 bytes de flash e 4.914 bytes de RAM para o Echo Bot, e 15.364 bytes de flash e 4.724 bytes de RAM para a etapa assíncrona. [Log de compilação](docs/evidence/build/platformio.txt)
 
-Os casos no terminal serial aguardam execução física na FRDM-KL25Z. O teste automatizado registra o tráfego enviado e recebido para anexar à entrega.
+CT1, CT2 e CT3 passaram na FRDM-KL25Z pela COM6. O teste confirmou o eco básico, uma única resposta à linha vazia e o truncamento aos 31 bytes, seguido pelo eco normal da próxima linha. [Log serial do Echo Bot](docs/evidence/echo_bot/serial-20261130-135715-355920.txt)
 
 ### Diagrama de sequência
 
@@ -84,14 +84,14 @@ Durante a janela aberta, a aplicação acumula até 128 bytes e conta o excedent
 ### Implementação
 
 - [Aplicação assíncrona](src/async_api/main.c) — agenda os grupos, usa as chamadas públicas da API, alterna as janelas e registra os bytes recebidos.
-- [Adaptador para a UART0](src/async_api/uart_adapter.c) — conecta a API pública às interrupções do periférico, gerencia os dois buffers RX e emite os eventos de conclusão.
+- [Adaptador para a UART0](src/async_api/uart_adapter.c) — conecta a API pública às interrupções do periférico, gerencia os dois buffers RX e emite os eventos de conclusão. A aplicação obtém pela função `aula10_uart_async_get()` a mesma instância do dispositivo que o Zephyr inicializa.
 - [Configuração do PlatformIO](platformio.ini) e [configuração Async do Zephyr](zephyr/async.conf) — selecionam o ambiente, fixam a versão e ativam a API para a segunda etapa.
 
 ### Evidências
 
 A compilação para o microcontrolador MKL25Z128VLK4 está registrada no [log do PlatformIO](docs/evidence/build/platformio.txt). No computador, o [teste do adaptador](tests/async_adapter_test.c) simulou as interrupções e os temporizadores. O [log do teste](docs/evidence/async_api/teste-host.txt) confirma a conclusão de TX, a troca de buffers RX, a entrega por inatividade e o descarte fora da janela.
 
-CT1, CT2 e CT3 da etapa assíncrona aguardam execução física na placa. A [listagem de portas](docs/evidence/build/portas-seriais.txt) registra o estado do computador durante a verificação. O [roteiro automático](tests/serial_check.py) grava o tráfego e os intervalos medidos quando executado com a placa.
+CT1, CT2 e CT3 passaram na FRDM-KL25Z pela COM6. As rajadas tiveram 1, 2, 3 e 4 pacotes em ordem. A janela aberta recebeu 45 bytes íntegros e a mensagem enviada com RX fechado foi descartada. A placa marcou 5.000 ms para o primeiro grupo e para cada intervalo seguinte. No PC, os três intervalos medidos foram 5,016 s, 5,000 s e 4,984 s. [Log serial da Async API](docs/evidence/async_api/serial-20261130-135758-349939.txt) · [Roteiro automático](tests/serial_check.py)
 
 ### Diagrama de sequência
 
@@ -101,4 +101,4 @@ CT1, CT2 e CT3 da etapa assíncrona aguardam execução física na placa. A [lis
 
 ## Conclusão
 
-O Echo Bot usa uma fila para transferir linhas da interrupção à thread principal. Seu parser passou nos três testes de conteúdo executados no computador. Na etapa assíncrona, o principal desafio foi implementar os eventos exigidos pela API em um driver de placa que oferece polling e interrupções. O teste com as interrupções simuladas verificou os eventos de transmissão e recepção. A comunicação elétrica e a medição dos intervalos continuam pendentes de verificação na FRDM-KL25Z.
+Os seis casos passaram na FRDM-KL25Z. O Echo Bot preservou o comportamento esperado para linhas vazias e longas. A etapa assíncrona manteve os intervalos de cinco segundos e entregou os dados recebidos na janela aberta. O principal desafio foi usar as interrupções da UART0 para implementar os eventos assíncronos e garantir que a aplicação acessasse a instância do adaptador inicializada pelo Zephyr.
