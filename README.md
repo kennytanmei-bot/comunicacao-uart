@@ -82,6 +82,8 @@ Duas FRDM-KL25Z, cabos de dados OpenSDA, jumpers e um botão normalmente aberto.
 
 As entradas usam pull-up interno. Faça e altere as ligações com as placas desligadas. A UART0 usa PTE20/PTE21 nesta aula e opera a 115200 baud, 8N1. Os cabos OpenSDA servem para gravar e alimentar. Os LEDs mostram o estado do teste.
 
+Na bancada, usamos uma protoboard e um jumper aterrado como contato momentâneo. No CT1 e no CT3, os dois D2 ficam na mesma fileira, do mesmo lado da canaleta. No CT2, cada D2 fica em uma fileira independente. Para acionar, encoste a ponta livre do jumper na fileira correspondente por cerca de meio segundo e retire. O GND continua comum às duas placas.
+
 | LED | Estado |
 | --- | --- |
 | Apagado | Espera pelo botão |
@@ -117,7 +119,15 @@ Os três casos e a regressão passaram no computador. [Log dos testes com GCC](r
 
 O firmware compilou para a FRDM-KL25Z com Zephyr 4.2.0. [Log de compilação](results/build.txt)
 
-Registre o que foi observado na bancada em [results](results/README.md) e coloque fotos, vídeos ou capturas nessa pasta. Os testes de bancada com duas placas estão preparados para execução.
+### Resultados de bancada · 02/12/2026
+
+| Caso | Resultado observado nas duas FRDM-KL25Z | Evidência |
+| --- | --- | --- |
+| CT1 · Sincronismo | Após o contato, A iniciou em verde e B em azul. As placas trocaram TX/RX após cerca de 5 s e voltaram aos papéis iniciais após cerca de 10 s. | [Vídeo](results/ct1-sincronismo.mp4) · [Quadros](results/ct1-sincronismo-quadros.jpg) |
+| CT2 · Canal ocupado | Durante a sobreposição, A ficou verde e B ficou vermelha, indicando adiamento. B depois ficou verde enquanto A recebia. O vermelho voltou a aparecer em uma segunda sobreposição. | [Vídeo](results/ct2-colisao.mp4) · [Quadros](results/ct2-colisao-quadros.jpg) |
+| CT3 · Integridade | B mostrou ciano, dois pulsos magenta e voltou ao ciano. A sequência confirma a sinalização de aceitação, rejeição e recuperação prevista no firmware. | [Vídeo](results/ct3-integridade.mp4) · [Quadros](results/ct3-integridade-quadros.jpg) |
+
+O [registro detalhado](results/README.md) relaciona os tempos dos vídeos aos estados dos LEDs. O novo toque para ressincronizar no CT1 e a repetição de CT1 e CT2 após retirar o jumper de falhas do CT3 ficaram sem registro específico nos clipes. A regressão automatizada passou no computador.
 
 ## Evidências da Aula 10
 
