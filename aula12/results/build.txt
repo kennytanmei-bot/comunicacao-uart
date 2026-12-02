@@ -1,8 +1,0 @@
-Trecho da compilação da Aula 12 com pio run.
-Placa: FRDM-KL25Z (MKL25Z128VLK4).
-Framework: Zephyr 4.2.0. Compilador: GCC ARM 12.3.1.
-
-RAM:   [==        ]  24.6% (used 4026 bytes from 16384 bytes)
-Flash: [=         ]   9.0% (used 11768 bytes from 131072 bytes)
-Building .pio\build\frdm_kl25z\firmware.bin
-======================== [SUCCESS] Took 372.06 seconds ========================\nSHA256 do binário: 1C24BBEDD7DAFEF5B6BF4E3FDD89094FB0604020416F408FFACB51A5E151FE30
