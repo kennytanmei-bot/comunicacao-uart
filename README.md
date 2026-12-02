@@ -1,106 +1,124 @@
-# Aula 10 · Comunicação UART com Zephyr
+# Aula 12 · Sincronismo, colisão e integridade
 
-**Dupla** — Davi Lourenço Leone Evangelista (NUSP 17885430) e Kenny Tan Mei (NUSP 16987630).
+| Integrante | NUSP |
+| --- | --- |
+| Davi Lourenço Leone Evangelista | 17885430 |
+| Kenny Tan Mei | 16987630 |
 
-A atividade de sincronismo, detecção de colisão e integridade está em [Aula 12](aula12/README.md).
+[Enunciado da Aula 12](https://github.com/vthayashi/PSI-Microcontroladores2-Aula12)
 
-O projeto usa a FRDM-KL25Z com Zephyr RTOS 4.2.0 e PlatformIO no VS Code. A primeira etapa implementa um Echo Bot. A segunda envia pacotes a cada cinco segundos e alterna a janela de recepção usando a UART Async API.
+## 1. Modelagem
 
-## Compilar, gravar e testar
+### 1.1 Sincronismo por botão
 
-Abra a pasta que contém `platformio.ini` no VS Code. Use o terminal do PlatformIO ou execute as tarefas **Build** e **Upload** do ambiente selecionado. Os ambientes `echo_bot` e `async_api` geram firmwares separados. Grave e teste uma etapa por vez.
+Depois de ligar, cada placa aguarda o botão. O mesmo botão aterra as duas entradas e cada firmware registra o início de um ciclo de 10 s. A começa em TX e B em RX. Após 5 s, elas trocam de papel e, após mais 5 s, voltam ao início do ciclo. Um novo acionamento reinicia a referência nas duas placas. O debounce filtra oscilações do contato. Diferenças entre os relógios podem acumular desvio. Nesta atividade, o botão permite corrigir o desvio manualmente. Um sistema que opere por longos períodos sem intervenção precisaria se ressincronizar periodicamente.
 
-No Windows, o Device Tree Compiler e o Kconfig falharam ao ler a pasta `Comunicação UART` por causa dos acentos no caminho. Copie os arquivos do projeto para uma pasta cujo caminho completo seja ASCII, como `C:\Users\Aluno\Documents\Aula10-UART`, e abra essa pasta no VS Code. A compilação de verificação usou uma cópia em um caminho ASCII.
-
-Conecte a placa ao PC com um cabo de dados na porta mini-USB **OpenSDA**, junto ao botão de reset. A UART0 usa PTA1 para RX e PTA2 para TX. A interface serial do OpenSDA faz a ponte com o PC, sem necessidade de fios adicionais. O PlatformIO usa o protocolo de gravação `mbed` por padrão. Essa opção requer que o OpenSDA apresente uma unidade de gravação reconhecida pelo PlatformIO. [Documentação da placa no Zephyr](https://docs.zephyrproject.org/latest/boards/nxp/frdm_kl25z/doc/index.html) · [Documentação da placa no PlatformIO](https://docs.platformio.org/en/stable/boards/freescalekinetis/frdm_kl25z.html)
-
-```powershell
-pio run
-pio run -e echo_bot -t upload
-pio device list
-pio device monitor -e echo_bot --eol CRLF
+```mermaid
+stateDiagram-v2
+    [*] --> Espera
+    Espera --> Primeira : Botão
+    Primeira : A transmite e B recebe
+    Segunda : A recebe e B transmite
+    Primeira --> Segunda : 5 s
+    Segunda --> Primeira : 5 s
+    Segunda --> Primeira : Botão
+    Primeira --> Primeira : Botão reinicia o relógio
 ```
 
-O terminal usa **115200 baud, 8 bits de dados, sem paridade, um bit de parada e sem controle de fluxo**. Desative o eco local. Para a segunda etapa, substitua `echo_bot` por `async_api` nos comandos de gravação e de monitoramento. Feche o monitor serial antes de rodar o teste automático.
+### 1.2 Detecção de colisão
 
-O ZIP de entrega inclui os binários compilados em `firmware/echo_bot.bin` e `firmware/async_api.bin`. Se o firmware do OpenSDA da sua placa apresentar uma unidade de gravação compatível com o protocolo `mbed`, você também pode copiar o binário da etapa para essa unidade.
+Cada placa escuta por pelo menos 250 ms no começo do turno TX. Antes de cada envio, também verifica se ficou 250 ms sem receber bytes. Ao detectar ocupação, adia o envio e tenta de novo no mesmo turno. A ligação entre as placas usa dois fios cruzados de UART, então a colisão aqui é uma sobreposição lógica dos turnos. Uma transmissão iniciada no mesmo instante pelas duas placas pode escapar da escuta prévia, inclusive em novas tentativas simultâneas. O teste provoca uma sobreposição em que uma placa já está transmitindo quando a outra começa a escutar.
 
-O teste com a placa envia os dados de entrada, verifica as respostas e grava a sessão em `docs/evidence/echo_bot/` ou `docs/evidence/async_api/`. No terminal do PlatformIO, os comandos abaixo usam o Python que acompanha a extensão, que já inclui o pySerial. Substitua `COM5` pela porta mostrada em `pio device list` e pressione **RESET** quando o script pedir. Grave o firmware correspondente antes de cada comando.
-
-```powershell
-& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" tests/serial_check.py echo_bot COM5
-& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" tests/serial_check.py async_api COM5
+```mermaid
+stateDiagram-v2
+    [*] --> Espera
+    Espera --> Escuta : Botão no papel A
+    Espera --> Recebe : Botão no papel B
+    Recebe --> Escuta : Abre turno TX
+    Escuta --> Envia : Canal silencioso por 250 ms
+    Escuta --> Ocupado : Há atividade recente
+    Ocupado --> Escuta : Nova tentativa
+    Envia --> Escuta : Próximo envio
+    Escuta --> Recebe : Abre turno RX
+    Ocupado --> Recebe : Abre turno RX
+    Envia --> Recebe : Abre turno RX
 ```
 
-## Etapa 1 · Echo Bot
+### 1.3 Verificação de integridade
 
-A UART0 recebe os bytes por interrupção. A rotina de recepção monta a linha e coloca o resultado em uma fila Zephyr de dez posições. A thread principal aguarda a fila e usa `uart_poll_out()` para enviar o prefixo `Echo: `, os bytes armazenados e o terminador CRLF. CR, LF e CRLF encerram uma linha. Uma linha vazia gera um eco. Linhas longas preservam os primeiros 31 bytes, ganham o sufixo ` [truncada]` e descartam o excedente até o delimitador. [Exemplo UART echo do Zephyr 4.2](https://docs.zephyrproject.org/4.2.0/samples/drivers/uart/echo_bot/README.html)
+O quadro tem `@`, dois dígitos hexadecimais de comprimento, dois dígitos de CRC-8, o texto e `LF`. O CRC usa polinômio `0x07` e começa em zero, cobrindo o comprimento e os bytes do texto. O comprimento detecta perdas ou acréscimos de bytes. Uma troca de caractere pode manter o comprimento, por isso também se compara o CRC. Um quadro sem fim é rejeitado após 150 ms sem novos bytes ou na troca de turno. Um novo `@` permite retomar o enquadramento.
 
-### Casos de teste
+```mermaid
+stateDiagram-v2
+    [*] --> EsperaBotao
+    EsperaBotao --> EscutaTX : Botão no papel A
+    EsperaBotao --> EsperaInicio : Botão no papel B
+    EscutaTX --> Envia : Canal livre
+    EscutaTX --> EscutaTX : Canal ocupado
+    Envia --> EscutaTX : Próximo envio
+    EscutaTX --> EsperaInicio : Abre turno RX
+    EsperaInicio --> LeQuadro : Recebe @
+    LeQuadro --> LeQuadro : Novo @ reinicia o quadro
+    LeQuadro --> Aceita : LF e comprimento e CRC corretos
+    LeQuadro --> Rejeita : Erro, excesso ou timeout
+    Aceita --> EsperaInicio : Continua RX
+    Rejeita --> EsperaInicio : Continua RX
+    EsperaInicio --> EscutaTX : Abre turno TX
+    LeQuadro --> EscutaTX : Abre turno TX e descarta fragmento
+```
 
-**Pré-condição comum** — firmware `echo_bot` gravado, terminal configurado e mensagem `Echo Bot pronto. Envie uma linha.` recebida após reset.
+O botão pode reiniciar os diagramas 2 e 3 de qualquer estado. A escolhe escuta TX e B escolhe RX.
 
-| Caso | Procedimento | Critério de aceitação |
-| --- | --- | --- |
-| CT1 · Eco básico | Enviar `Hello World!<CR>`. | Receber `Echo: Hello World!<CR><LF>` uma vez. |
-| CT2 · Linha vazia | Enviar somente `<CR><LF>`. | Receber `Echo: <CR><LF>` uma vez. Nenhuma segunda resposta em 250 ms. |
-| CT3 · Linha longa | Enviar `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ<LF>`. Em seguida, enviar `ok<CR><LF>`. | Receber `Echo: ABCDEFGHIJKLMNOPQRSTUVWXYZ01234 [truncada]<CR><LF>`, seguido de `Echo: ok<CR><LF>`. Nenhuma linha extra em 250 ms. |
+## 2. Montagem e firmware
 
-### Implementação
+Duas FRDM-KL25Z, cabos de dados OpenSDA, jumpers e um botão normalmente aberto. O teste de colisão usa dois botões independentes. Use os sinais de 3,3 V e alimente cada placa pela sua USB. [Pinagem oficial FRDM-KL25Z](https://www.nxp.com/docs/en/supporting-information/FRDM-KL25Z-Quick-Reference-Card.pdf)
 
-- [Firmware do Echo Bot](src/echo_bot/main.c) — mantém a recepção por interrupção e a transmissão por polling. A fila desacopla a interrupção do envio.
-- [Parser de linhas](src/echo_bot/line.c) — agrupa CRLF em um único delimitador, preserva a linha vazia e sinaliza truncamento. Os testes no computador compilam esse mesmo arquivo.
+| Sinal | Ligação |
+| --- | --- |
+| UART entre placas | A PTE20 (J10 pino 1) → B PTE21 (J10 pino 3), B PTE20 → A PTE21. Conecte os GNDs (J9 pino 14). |
+| Botão compartilhado | D2 (PTD4, J1 pino 6) das duas placas em um terminal. O outro terminal vai a GND. |
+| Papel | D3 (PTA12, J1 pino 8) aberto para A. Ligue D3 a GND para B antes de reiniciar. |
+| Injeção de falhas | D5 (PTA5, J1 pino 12) aberto no funcionamento normal. Ligue D5 a GND no transmissor de teste antes de reiniciar. |
 
-### Evidências
+As entradas usam pull-up interno. Faça e altere as ligações com as placas desligadas. A UART0 usa PTE20/PTE21 nesta aula e opera a 115200 baud, 8N1. Os cabos OpenSDA servem para gravar e alimentar. Os LEDs mostram o estado do teste.
 
-CT1, CT2 e CT3 passaram no teste do parser com GCC no computador. O teste cobre também uma linha exatamente no limite de 31 bytes e a primeira linha após um truncamento. Consulte o [log do teste do parser](docs/evidence/echo_bot/teste-host.txt) e o [código do teste](tests/echo_line_test.c).
+| LED | Estado |
+| --- | --- |
+| Apagado | Espera pelo botão |
+| Verde | Turno TX com canal livre ou ainda em escuta inicial |
+| Vermelho | Envio adiado por canal ocupado |
+| Azul | Turno RX sem resultado recente |
+| Ciano (azul + verde) | Quadro válido em RX |
+| Magenta (azul + vermelho) | Quadro inválido em RX |
 
-O PlatformIO compilou os dois firmwares com o Zephyr 4.2.0. A compilação reportou 10.060 bytes de flash e 4.914 bytes de RAM para o Echo Bot, e 15.364 bytes de flash e 4.724 bytes de RAM para a etapa assíncrona. [Log de compilação](docs/evidence/build/platformio.txt)
+Abra esta pasta no PlatformIO. Compile com `pio run`. Conecte uma placa por vez ao gravar com `pio run -t upload`. As duas recebem o mesmo firmware. Para identificar A e B, configure D3 antes de ligar.
 
-CT1, CT2 e CT3 passaram na FRDM-KL25Z pela COM6. O teste confirmou o eco básico, uma única resposta à linha vazia e o truncamento aos 31 bytes, seguido pelo eco normal da próxima linha. [Log serial do Echo Bot](docs/evidence/echo_bot/serial-20261130-135715-355920.txt)
+## 3. Plano de testes
 
-### Diagrama de sequência
+| Caso | Pré-condição | Etapas | Pós-condição e aceitação |
+| --- | --- | --- | --- |
+| CT1 · Sincronismo | Firmware nos dois dispositivos, papéis A/B, botão compartilhado e D5 aberto. LEDs apagados após reset. | Pressione e solte o botão. Observe o início, a troca aos 5 s e a volta aos 10 s. Pressione novamente durante a segunda metade. | A começa em verde, B em azul ou ciano. Os papéis se invertem aos 5 s e voltam aos 10 s. O novo toque faz A iniciar TX e B iniciar RX. |
+| CT2 · Canal ocupado | Configure A nas duas placas, D5 aberto, RX/TX cruzados e um botão separado por placa. As duas aguardam com LEDs apagados. | Acione a primeira placa. Aproximadamente 1 s depois, acione a segunda. Observe as duas durante a sobreposição do primeiro turno TX. | A primeira permanece verde enquanto a segunda fica vermelha e segura o envio ao ouvir os bytes da primeira. A segunda pode retomar quando houver silêncio por 250 ms dentro de um turno TX. Em seguida repita CT1 na configuração A/B. |
+| CT3 · Integridade | Papéis A/B, botão compartilhado e D5 aterrado só em A. LEDs apagados após reset. | Aperte o botão e veja o LED de B ao longo dos primeiros 5 s. A envia, a cada 1,2 s, um quadro válido, um com texto alterado e CRC original, um sem o fim do quadro e volta ao válido. | B indica ciano para o válido, magenta para a alteração de mesmo tamanho e magenta após o timeout do quadro incompleto. O ciano reaparece após a recuperação. Retire o jumper de teste com a placa desligada e repita CT1 e CT2 sem injeção. |
 
-![Diagrama de sequência do Echo Bot](docs/sequence-diagrams/echo_bot.svg)
+## 4. Testes automatizados e evidências
 
-[Código D2 do Echo Bot](docs/sequence-diagrams/echo_bot.d2)
+Com GCC no PATH, os comandos abaixo compilam a mesma lógica de protocolo usada no firmware. Você pode executar um requisito isolado ou a regressão completa.
 
-## Etapa 2 · UART Async API
+```powershell
+gcc -std=c11 -Wall -Wextra -Werror -pedantic -I src tests/protocol_test.c src/protocol.c -o protocol_test.exe
+.\protocol_test.exe sync
+.\protocol_test.exe collision
+.\protocol_test.exe integrity
+.\protocol_test.exe
+```
 
-O primeiro grupo de pacotes começa em torno de cinco segundos após a inicialização. A thread agenda os próximos grupos em prazos absolutos de cinco segundos para evitar que o tempo de transmissão se some ao período. A quantidade de pacotes percorre a sequência 1, 2, 3 e 4, repetindo a sequência para que o teste possa conferir a quantidade e a ordem. Após os grupos ímpares, a aplicação abre uma janela RX e permanece em recepção até o próximo grupo. Após os grupos pares, a recepção fica fechada. Essa alternância segue a janela de recepção a cada dois grupos do exemplo oficial. [Exemplo UART Async API do Zephyr 4.2.0](https://github.com/zephyrproject-rtos/zephyr/tree/v4.2.0/samples/drivers/uart/async_api)
+Os três casos e a regressão passaram no computador. [Log dos testes com GCC](results/testes-host.txt)
 
-O driver LPSCI do Zephyr 4.2.0 oferece a API por interrupções para a UART0 da FRDM-KL25Z. O projeto registra um dispositivo local que implementa as chamadas assíncronas usadas pela atividade em cima dessas interrupções. A transmissão com `uart_tx()` retorna logo após armar o TX, e o fim físico do último byte gera `UART_TX_DONE`. A recepção usa `uart_rx_enable()` e dois buffers de 32 bytes. `UART_RX_RDY` entrega os bytes novos por buffer cheio, por inatividade de aproximadamente 3 ms ou ao fechar a janela. A atividade não usa DMA nem cancelamento de TX. [Devicetree da placa no Zephyr 4.2.0](https://github.com/zephyrproject-rtos/zephyr/blob/v4.2.0/dts/arm/nxp/nxp_kl25z.dtsi) · [Driver LPSCI do Zephyr 4.2.0](https://github.com/zephyrproject-rtos/zephyr/blob/v4.2.0/drivers/serial/uart_mcux_lpsci.c)
+O firmware compilou para a FRDM-KL25Z com Zephyr 4.2.0. [Log de compilação](results/build.txt)
 
-Durante a janela aberta, a aplicação acumula até 128 bytes e conta o excedente. No grupo seguinte, já com RX fechado, envia um resumo e os dados em hexadecimal e ASCII pela mesma UART0. Dessa forma, o relatório não transmite dentro da janela que está sendo medida. Com o RX lógico fechado, os bytes que chegam ao periférico são drenados e descartados.
+Registre o que foi observado na bancada em [results](results/README.md) e coloque fotos, vídeos ou capturas nessa pasta. Os testes de bancada com duas placas estão preparados para execução.
 
-### Casos de teste
+## Evidências da Aula 10
 
-**Pré-condição comum** — firmware `async_api` gravado, PC pronto para receber e placa reiniciada com o teste aberto.
-
-| Caso | Procedimento | Critério de aceitação |
-| --- | --- | --- |
-| CT1 · Transmissão periódica | Capturar os quatro primeiros cabeçalhos `[TX]` e as linhas `[PACOTE]` associadas. | Os ciclos 1 a 4 contêm respectivamente 1 a 4 pacotes. Os índices começam em 1 e cada pacote chega uma vez, na ordem. |
-| CT2 · Recepção | Enviar 45 bytes em duas partes durante `[RX] ABERTO` do ciclo 1. Enviar `IGNORADO` durante `[RX] FECHADO` do ciclo 2. Manter a janela do ciclo 3 sem novas entradas. | O ciclo 2 relata os 45 bytes na ordem original, sem descarte nem erro. O ciclo 4 relata zero bytes, comprovando que a mensagem da janela fechada não passou para a seguinte. |
-| CT3 · Temporização | Registrar `t_ms` dos quatro cabeçalhos `[TX]` e a hora monotônica de chegada no PC. | O primeiro grupo e os três intervalos medidos pela placa ficam em 5.000 ± 50 ms. Os três intervalos medidos no PC ficam em 5,0 ± 0,35 s, considerando a latência do USB e do sistema operacional. |
-
-### Implementação
-
-- [Aplicação assíncrona](src/async_api/main.c) — agenda os grupos, usa as chamadas públicas da API, alterna as janelas e registra os bytes recebidos.
-- [Adaptador para a UART0](src/async_api/uart_adapter.c) — conecta a API pública às interrupções do periférico, gerencia os dois buffers RX e emite os eventos de conclusão. A aplicação obtém pela função `aula10_uart_async_get()` a mesma instância do dispositivo que o Zephyr inicializa.
-- [Configuração do PlatformIO](platformio.ini) e [configuração Async do Zephyr](zephyr/async.conf) — selecionam o ambiente, fixam a versão e ativam a API para a segunda etapa.
-
-### Evidências
-
-A compilação para o microcontrolador MKL25Z128VLK4 está registrada no [log do PlatformIO](docs/evidence/build/platformio.txt). No computador, o [teste do adaptador](tests/async_adapter_test.c) simulou as interrupções e os temporizadores. O [log do teste](docs/evidence/async_api/teste-host.txt) confirma a conclusão de TX, a troca de buffers RX, a entrega por inatividade e o descarte fora da janela.
-
-CT1, CT2 e CT3 passaram na FRDM-KL25Z pela COM6. As rajadas tiveram 1, 2, 3 e 4 pacotes em ordem. A janela aberta recebeu 45 bytes íntegros e a mensagem enviada com RX fechado foi descartada. A placa marcou 5.000 ms para o primeiro grupo e para cada intervalo seguinte. No PC, os três intervalos medidos foram 5,016 s, 5,000 s e 4,984 s. [Log serial da Async API](docs/evidence/async_api/serial-20261130-135758-349939.txt) · [Roteiro automático](tests/serial_check.py)
-
-### Diagrama de sequência
-
-![Diagrama de sequência da UART Async API](docs/sequence-diagrams/async_api.svg)
-
-[Código D2 da UART Async API](docs/sequence-diagrams/async_api.d2)
-
-## Conclusão
-
-Os seis casos passaram na FRDM-KL25Z. O Echo Bot preservou o comportamento esperado para linhas vazias e longas. A etapa assíncrona manteve os intervalos de cinco segundos e entregou os dados recebidos na janela aberta. O principal desafio foi usar as interrupções da UART0 para implementar os eventos assíncronos e garantir que a aplicação acessasse a instância do adaptador inicializada pelo Zephyr.
+Os [logs da Aula 10](docs/evidence/) e os [diagramas de sequência](docs/sequence-diagrams/) registram a atividade anterior.
